@@ -56,9 +56,44 @@ describe('Controls', () => {
       expect(indicators[0].getAttribute('aria-current')).toBe('false');
       expect(indicators[1].getAttribute('aria-current')).toBe('true');
 
+      jest.advanceTimersByTime(zodiac.getEffectiveOptions().transitionSpeed);
       indicators[0].click();
 
       expect(zodiac.getPosition()).toBe(0);
+    });
+
+    test('should ignore indicator clicks while the slider is transitioning', () => {
+      document.body.innerHTML = htmlFixtureIndicators;
+
+      const zodiac = new Zodiac('.zodiac').mount();
+      const indicators = document.querySelectorAll<HTMLElement>('.zodiac-indicator');
+
+      zodiac.getEventBus().emit(['transitionDuration.before']);
+      indicators[2].click();
+
+      expect(zodiac.getPosition()).toBe(0);
+
+      zodiac.getEventBus().emit(['transitionDuration.after']);
+      indicators[2].click();
+
+      expect(zodiac.getPosition()).toBe(2);
+    });
+
+    test('should only mark indicator elements as active', () => {
+      document.body.innerHTML = htmlFixtureIndicators;
+
+      const decoy = document.createElement('span');
+      decoy.dataset.zodiacPosition = '0';
+      document.querySelector('.zodiac-item')!.prepend(decoy);
+
+      new Zodiac('.zodiac').mount();
+
+      const indicators = document.querySelectorAll<HTMLElement>('.zodiac-indicator');
+
+      expect(indicators[0].classList).toContain('active');
+      expect(indicators[0].getAttribute('aria-current')).toBe('true');
+      expect(decoy.classList).not.toContain('active');
+      expect(decoy.hasAttribute('aria-current')).toBe(false);
     });
 
     test('should not create indicators when they are disabled', () => {
@@ -101,6 +136,20 @@ describe('Controls', () => {
 
       expect(playBtn.hasAttribute('disabled')).toBe(true);
       expect(pauseBtn.hasAttribute('disabled')).toBe(true);
+    });
+
+    test('should wire up a lone pause control without hiding it', () => {
+      document.body.innerHTML = htmlFixturePlayPauseControls.replace('<button data-zodiac-play>Play</button>', '');
+
+      const zodiac = new Zodiac('.zodiac').mount();
+      const pauseBtn = document.querySelector<HTMLElement>('[data-zodiac-pause]')!;
+      const onPause = jest.fn();
+
+      zodiac.getEventBus().on(['pause'], onPause);
+      pauseBtn.click();
+
+      expect(onPause).toHaveBeenCalledTimes(1);
+      expect(pauseBtn.classList).not.toContain('zodiac-hidden');
     });
 
     test('should show the play control when pauseOnLoad is enabled', () => {

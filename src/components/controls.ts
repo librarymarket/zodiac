@@ -30,6 +30,18 @@ export class Controls extends ComponentBase {
   }
 
   /**
+   * Emit the given event when the button is clicked.
+   *
+   * @param button - The button to bind, if present.
+   * @param event - The event to emit on click.
+   */
+  protected bindPlayPauseButton(button: HTMLElement | null, event: 'play' | 'pause'): void {
+    button?.addEventListener('click', () => {
+      this.zodiac.getEventBus().emit([event]);
+    });
+  }
+
+  /**
    * Create an indicator control for each slider item.
    */
   protected createIndicatorControls(): void {
@@ -65,6 +77,13 @@ export class Controls extends ComponentBase {
   }
 
   /**
+   * Determines if autoplay is enabled for the slider.
+   */
+  protected isAutoplayEnabled(): boolean {
+    return this.options.autoplay && this.options.autoplaySpeed > 0;
+  }
+
+  /**
    * Set up indicator controls.
    */
   protected setUpIndicatorControls(): void {
@@ -78,7 +97,7 @@ export class Controls extends ComponentBase {
 
         const position = indicator.dataset.zodiacPosition;
 
-        if (position !== undefined) {
+        if (position !== undefined && this.allowControlMovement) {
           this.zodiac.move(Number(position));
         }
       });
@@ -88,14 +107,11 @@ export class Controls extends ComponentBase {
       const currentPosition = this.zodiac.getPosition();
 
       indicators.forEach((indicator) => {
-        indicator.setAttribute('aria-current', 'false');
-        indicator.classList.remove('active');
+        const isActive = indicator.dataset.zodiacPosition === currentPosition.toString();
+
+        indicator.classList.toggle('active', isActive);
+        indicator.setAttribute('aria-current', isActive ? 'true' : 'false');
       });
-
-      const activeIndicator = sliderElement.querySelector(`[data-zodiac-position="${currentPosition}"]`);
-
-      activeIndicator?.classList?.add('active');
-      activeIndicator?.setAttribute('aria-current', 'true');
     };
 
     updateIndicators();
@@ -138,35 +154,45 @@ export class Controls extends ComponentBase {
     const playBtn = sliderElement.querySelector<HTMLElement>('[data-zodiac-play]');
     const pauseBtn = sliderElement.querySelector<HTMLElement>('[data-zodiac-pause]');
 
-    if (!playBtn || !pauseBtn) {
+    const buttons = [playBtn, pauseBtn].filter((button): button is HTMLElement => button !== null);
+
+    if (buttons.length === 0) {
       return;
     }
 
-    if (this.options.autoplay && this.options.autoplaySpeed > 0) {
-      const updateControls = (playing: boolean) => {
-        playBtn.classList.toggle('zodiac-hidden', playing);
-        pauseBtn.classList.toggle('zodiac-hidden', !playing);
-      };
-
-      updateControls(!this.options.pauseOnLoad);
-
-      const eventBus = this.zodiac.getEventBus();
-
-      playBtn.addEventListener('click', () => {
-        eventBus.emit(['play']);
-      });
-
-      pauseBtn.addEventListener('click', () => {
-        eventBus.emit(['pause']);
-      });
-
-      eventBus.on(['play'], () => updateControls(true));
-      eventBus.on(['pause'], () => updateControls(false));
-    } else {
-      playBtn.setAttribute('disabled', 'true');
-      pauseBtn.setAttribute('disabled', 'true');
+    if (!this.isAutoplayEnabled()) {
+      buttons.forEach((button) => button.setAttribute('disabled', 'true'));
+      return;
     }
 
+    this.bindPlayPauseButton(playBtn, 'play');
+    this.bindPlayPauseButton(pauseBtn, 'pause');
+
+    // Only swap visibility when both buttons exist; hiding a lone button would
+    // leave the user with no way to use it again.
+    if (playBtn && pauseBtn) {
+      this.syncPlayPauseVisibility(playBtn, pauseBtn);
+    }
+  }
+
+  /**
+   * Show only the button that applies to the current autoplay state.
+   *
+   * @param playBtn - The play button.
+   * @param pauseBtn - The pause button.
+   */
+  protected syncPlayPauseVisibility(playBtn: HTMLElement, pauseBtn: HTMLElement): void {
+    const updateControls = (playing: boolean) => {
+      playBtn.classList.toggle('zodiac-hidden', playing);
+      pauseBtn.classList.toggle('zodiac-hidden', !playing);
+    };
+
+    updateControls(!this.options.pauseOnLoad);
+
+    const eventBus = this.zodiac.getEventBus();
+
+    eventBus.on(['play'], () => updateControls(true));
+    eventBus.on(['pause'], () => updateControls(false));
   }
 
 }
