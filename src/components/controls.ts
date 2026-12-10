@@ -13,6 +13,21 @@ export class Controls extends ComponentBase {
   protected allowControlMovement = true;
 
   /**
+   * The pause control, if present.
+   */
+  protected pauseBtn: HTMLElement | null = null;
+
+  /**
+   * Whether autoplay has been paused by the controls.
+   */
+  protected pausedByControls = false;
+
+  /**
+   * The play control, if present.
+   */
+  protected playBtn: HTMLElement | null = null;
+
+  /**
    * {@inheritDoc ComponentBase.mount}
    */
   public mount(zodiac: Zodiac): void {
@@ -148,51 +163,57 @@ export class Controls extends ComponentBase {
   /**
    * Set up the play and pause controls.
    */
-  protected setUpPlayPauseControls() {
+  protected setUpPlayPauseControls(): void {
     const sliderElement = this.zodiac.getSliderElement();
 
-    const playBtn = sliderElement.querySelector<HTMLElement>('[data-zodiac-play]');
-    const pauseBtn = sliderElement.querySelector<HTMLElement>('[data-zodiac-pause]');
+    this.playBtn = sliderElement.querySelector<HTMLElement>('[data-zodiac-play]');
+    this.pauseBtn = sliderElement.querySelector<HTMLElement>('[data-zodiac-pause]');
 
-    const buttons = [playBtn, pauseBtn].filter((button): button is HTMLElement => button !== null);
-
-    if (buttons.length === 0) {
+    if (!this.playBtn && !this.pauseBtn) {
       return;
     }
 
-    if (!this.isAutoplayEnabled()) {
-      buttons.forEach((button) => button.setAttribute('disabled', 'true'));
-      return;
-    }
+    this.pausedByControls = this.options.pauseOnLoad;
 
-    this.bindPlayPauseButton(playBtn, 'play');
-    this.bindPlayPauseButton(pauseBtn, 'pause');
-
-    // Only swap visibility when both buttons exist; hiding a lone button would
-    // leave the user with no way to use it again.
-    if (playBtn && pauseBtn) {
-      this.syncPlayPauseVisibility(playBtn, pauseBtn);
-    }
-  }
-
-  /**
-   * Show only the button that applies to the current autoplay state.
-   *
-   * @param playBtn - The play button.
-   * @param pauseBtn - The pause button.
-   */
-  protected syncPlayPauseVisibility(playBtn: HTMLElement, pauseBtn: HTMLElement): void {
-    const updateControls = (playing: boolean) => {
-      playBtn.classList.toggle('zodiac-hidden', playing);
-      pauseBtn.classList.toggle('zodiac-hidden', !playing);
-    };
-
-    updateControls(!this.options.pauseOnLoad);
+    this.bindPlayPauseButton(this.playBtn, 'play');
+    this.bindPlayPauseButton(this.pauseBtn, 'pause');
 
     const eventBus = this.zodiac.getEventBus();
 
-    eventBus.on(['play'], () => updateControls(true));
-    eventBus.on(['pause'], () => updateControls(false));
+    eventBus.on(['play'], () => {
+      this.pausedByControls = false;
+      this.updatePlayPauseControls();
+    });
+
+    eventBus.on(['pause'], () => {
+      this.pausedByControls = true;
+      this.updatePlayPauseControls();
+    });
+
+    // Autoplay may be turned on or off by a media query.
+    eventBus.on(['updateEffectiveOptions.after'], () => this.updatePlayPauseControls());
+
+    this.updatePlayPauseControls();
+  }
+
+  /**
+   * Sync the play and pause controls with the current autoplay state.
+   *
+   * The controls are disabled when autoplay is not enabled. When both controls
+   * exist and autoplay is enabled, only the one that applies is shown; a lone
+   * control is never hidden, or the user would have no way to use it again.
+   */
+  protected updatePlayPauseControls(): void {
+    const enabled = this.isAutoplayEnabled();
+
+    [this.playBtn, this.pauseBtn].forEach((button) => button?.toggleAttribute('disabled', !enabled));
+
+    if (this.playBtn && this.pauseBtn) {
+      const playing = enabled && !this.pausedByControls;
+
+      this.playBtn.classList.toggle('zodiac-hidden', playing);
+      this.pauseBtn.classList.toggle('zodiac-hidden', enabled && !playing);
+    }
   }
 
 }

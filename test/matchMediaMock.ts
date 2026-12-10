@@ -76,8 +76,13 @@ export default class MatchMediaMock {
       writable: true,
       configurable: true,
       value: (query: string): MediaQueryList => {
+        const mock = this;
+
         this.mediaQueryList = {
-          matches: query === this.currentMediaQuery,
+          // Evaluated on access, like a real `MediaQueryList`.
+          get matches() {
+            return query === mock.currentMediaQuery;
+          },
           media: query,
           onchange: null,
           addListener: (listener) => {
@@ -160,20 +165,22 @@ export default class MatchMediaMock {
 
     this.currentMediaQuery = mediaQuery;
 
-    if (this.currentMediaQuery !== previousMediaQuery) {
-      if (this.mediaQueries[previousMediaQuery]) {
-        const mediaQueryListEvent: Partial<MediaQueryListEvent> = {
-          matches: false,
-          media: mediaQuery,
-        };
-
-        const events = this.mediaQueries[previousMediaQuery].slice();
-
-        events.forEach((listener) => {
-          listener.call(this.mediaQueryList, mediaQueryListEvent as MediaQueryListEvent);
-        });
-      }
+    if (this.currentMediaQuery === previousMediaQuery) {
+      return;
     }
+
+    // Notify the listeners of both the media query that stopped matching and
+    // the one that started matching, as a browser would.
+    [previousMediaQuery, mediaQuery].forEach((query) => {
+      const mediaQueryListEvent: Partial<MediaQueryListEvent> = {
+        matches: query === mediaQuery,
+        media: query,
+      };
+
+      (this.mediaQueries[query] ?? []).slice().forEach((listener) => {
+        listener.call(this.mediaQueryList, mediaQueryListEvent as MediaQueryListEvent);
+      });
+    });
   }
 
   /**

@@ -1,3 +1,5 @@
+import MatchMediaMock from '../../matchMediaMock';
+
 import {
   htmlFixture,
   htmlFixtureIndicators,
@@ -6,6 +8,8 @@ import {
 } from '../../fixtures/html';
 
 import Zodiac from '../../../src/zodiac';
+
+const matchMedia = new MatchMediaMock();
 
 describe('Controls', () => {
   describe('setupControls()', () => {
@@ -159,6 +163,72 @@ describe('Controls', () => {
 
       const playBtn = document.querySelector<HTMLElement>('[data-zodiac-play]')!;
       const pauseBtn = document.querySelector<HTMLElement>('[data-zodiac-pause]')!;
+
+      expect(playBtn.classList).not.toContain('zodiac-hidden');
+      expect(pauseBtn.classList).toContain('zodiac-hidden');
+    });
+  });
+
+  describe('play and pause controls with media queries', () => {
+    const mediaQueryOptions = (autoplay: boolean) => ({
+      autoplay: !autoplay,
+      mediaQueryOptions: {
+        '(min-width: 768px)': { autoplay },
+      },
+    });
+
+    beforeEach(() => {
+      document.body.innerHTML = htmlFixturePlayPauseControls;
+      matchMedia.useMediaQuery('(min-width: 0px)');
+    });
+
+    afterEach(() => {
+      matchMedia.clear();
+    });
+
+    test('should enable the controls when a media query enables autoplay', () => {
+      new Zodiac('.zodiac', mediaQueryOptions(true)).mount();
+
+      const playBtn = document.querySelector<HTMLElement>('[data-zodiac-play]')!;
+      const pauseBtn = document.querySelector<HTMLElement>('[data-zodiac-pause]')!;
+
+      expect(playBtn.hasAttribute('disabled')).toBe(true);
+      expect(pauseBtn.hasAttribute('disabled')).toBe(true);
+
+      matchMedia.useMediaQuery('(min-width: 768px)');
+
+      expect(playBtn.hasAttribute('disabled')).toBe(false);
+      expect(pauseBtn.hasAttribute('disabled')).toBe(false);
+      expect(playBtn.classList).toContain('zodiac-hidden');
+      expect(pauseBtn.classList).not.toContain('zodiac-hidden');
+    });
+
+    test('should disable the controls when a media query disables autoplay', () => {
+      new Zodiac('.zodiac', mediaQueryOptions(false)).mount();
+
+      const playBtn = document.querySelector<HTMLElement>('[data-zodiac-play]')!;
+      const pauseBtn = document.querySelector<HTMLElement>('[data-zodiac-pause]')!;
+
+      expect(pauseBtn.hasAttribute('disabled')).toBe(false);
+      expect(playBtn.classList).toContain('zodiac-hidden');
+
+      matchMedia.useMediaQuery('(min-width: 768px)');
+
+      expect(playBtn.hasAttribute('disabled')).toBe(true);
+      expect(pauseBtn.hasAttribute('disabled')).toBe(true);
+      expect(playBtn.classList).not.toContain('zodiac-hidden');
+      expect(pauseBtn.classList).not.toContain('zodiac-hidden');
+    });
+
+    test('should keep the paused state across media query changes', () => {
+      new Zodiac('.zodiac', mediaQueryOptions(false)).mount();
+
+      const playBtn = document.querySelector<HTMLElement>('[data-zodiac-play]')!;
+      const pauseBtn = document.querySelector<HTMLElement>('[data-zodiac-pause]')!;
+
+      pauseBtn.click();
+      matchMedia.useMediaQuery('(min-width: 768px)');
+      matchMedia.useMediaQuery('(min-width: 0px)');
 
       expect(playBtn.classList).not.toContain('zodiac-hidden');
       expect(pauseBtn.classList).toContain('zodiac-hidden');

@@ -357,6 +357,18 @@ class Autoplay extends ComponentBase {
   }
 
   /**
+   * Determines if the event target is a focusable element inside the slider.
+   *
+   * @param target - The target of a focus event.
+   *
+   * @returns Whether the target is a focusable descendant of the slider.
+   */
+  isFocusableDescendant(target) {
+    const sliderElement = this.zodiac.getSliderElement();
+    return target !== sliderElement && target.matches(Utilities.focusableSelectors.join(', '));
+  }
+
+  /**
    * Pauses the slider's auto-rotation when the slider is being dragged.
    */
   pauseOnDrag() {
@@ -370,13 +382,21 @@ class Autoplay extends ComponentBase {
 
   /**
    * Pauses the slider's auto-rotation when any focusable element is focused.
+   *
+   * The listeners are delegated to the slider element so that focusable
+   * elements created after mounting (e.g. indicator controls) are included.
    */
   pauseOnFocus() {
-    const focusableSelectors = Utilities.focusableSelectors.join(', ');
-    const focusable = this.zodiac.getSliderElement().querySelectorAll(focusableSelectors);
-    focusable.forEach(element => {
-      element.addEventListener('focusin', () => this.stop());
-      element.addEventListener('focusout', () => this.start());
+    const sliderElement = this.zodiac.getSliderElement();
+    sliderElement.addEventListener('focusin', event => {
+      if (this.isFocusableDescendant(event.target)) {
+        this.stop();
+      }
+    });
+    sliderElement.addEventListener('focusout', event => {
+      if (this.isFocusableDescendant(event.target)) {
+        this.start();
+      }
     });
   }
 
@@ -443,6 +463,21 @@ class Controls extends ComponentBase {
    * A flag that determines whether movement by controls is allowed.
    */
   allowControlMovement = true;
+
+  /**
+   * The pause control, if present.
+   */
+  pauseBtn = null;
+
+  /**
+   * Whether autoplay has been paused by the controls.
+   */
+  pausedByControls = false;
+
+  /**
+   * The play control, if present.
+   */
+  playBtn = null;
 
   /**
    * {@inheritDoc ComponentBase.mount}
@@ -562,41 +597,44 @@ class Controls extends ComponentBase {
    */
   setUpPlayPauseControls() {
     const sliderElement = this.zodiac.getSliderElement();
-    const playBtn = sliderElement.querySelector('[data-zodiac-play]');
-    const pauseBtn = sliderElement.querySelector('[data-zodiac-pause]');
-    const buttons = [playBtn, pauseBtn].filter(button => button !== null);
-    if (buttons.length === 0) {
+    this.playBtn = sliderElement.querySelector('[data-zodiac-play]');
+    this.pauseBtn = sliderElement.querySelector('[data-zodiac-pause]');
+    if (!this.playBtn && !this.pauseBtn) {
       return;
     }
-    if (!this.isAutoplayEnabled()) {
-      buttons.forEach(button => button.setAttribute('disabled', 'true'));
-      return;
-    }
-    this.bindPlayPauseButton(playBtn, 'play');
-    this.bindPlayPauseButton(pauseBtn, 'pause');
+    this.pausedByControls = this.options.pauseOnLoad;
+    this.bindPlayPauseButton(this.playBtn, 'play');
+    this.bindPlayPauseButton(this.pauseBtn, 'pause');
+    const eventBus = this.zodiac.getEventBus();
+    eventBus.on(['play'], () => {
+      this.pausedByControls = false;
+      this.updatePlayPauseControls();
+    });
+    eventBus.on(['pause'], () => {
+      this.pausedByControls = true;
+      this.updatePlayPauseControls();
+    });
 
-    // Only swap visibility when both buttons exist; hiding a lone button would
-    // leave the user with no way to use it again.
-    if (playBtn && pauseBtn) {
-      this.syncPlayPauseVisibility(playBtn, pauseBtn);
-    }
+    // Autoplay may be turned on or off by a media query.
+    eventBus.on(['updateEffectiveOptions.after'], () => this.updatePlayPauseControls());
+    this.updatePlayPauseControls();
   }
 
   /**
-   * Show only the button that applies to the current autoplay state.
+   * Sync the play and pause controls with the current autoplay state.
    *
-   * @param playBtn - The play button.
-   * @param pauseBtn - The pause button.
+   * The controls are disabled when autoplay is not enabled. When both controls
+   * exist and autoplay is enabled, only the one that applies is shown; a lone
+   * control is never hidden, or the user would have no way to use it again.
    */
-  syncPlayPauseVisibility(playBtn, pauseBtn) {
-    const updateControls = playing => {
-      playBtn.classList.toggle('zodiac-hidden', playing);
-      pauseBtn.classList.toggle('zodiac-hidden', !playing);
-    };
-    updateControls(!this.options.pauseOnLoad);
-    const eventBus = this.zodiac.getEventBus();
-    eventBus.on(['play'], () => updateControls(true));
-    eventBus.on(['pause'], () => updateControls(false));
+  updatePlayPauseControls() {
+    const enabled = this.isAutoplayEnabled();
+    [this.playBtn, this.pauseBtn].forEach(button => button?.toggleAttribute('disabled', !enabled));
+    if (this.playBtn && this.pauseBtn) {
+      const playing = enabled && !this.pausedByControls;
+      this.playBtn.classList.toggle('zodiac-hidden', playing);
+      this.pauseBtn.classList.toggle('zodiac-hidden', enabled && !playing);
+    }
   }
 }
 
@@ -1578,7 +1616,7 @@ class Zodiac {
    * @returns A list of instantiated components.
    */
   registerComponents() {
-    return [ItemState, UpdateEffectiveOptions(Track), UpdateEffectiveOptions(Autoplay), Controls, UpdateEffectiveOptions(Drag), LiveRegion].map(Component => new Component());
+    return [ItemState, UpdateEffectiveOptions(Track), UpdateEffectiveOptions(Autoplay), UpdateEffectiveOptions(Controls), UpdateEffectiveOptions(Drag), LiveRegion].map(Component => new Component());
   }
 }
 
