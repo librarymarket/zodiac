@@ -1,4 +1,4 @@
-import { htmlFixture } from '../../fixtures/html';
+import { htmlFixture, htmlFixtureIndicators } from '../../fixtures/html';
 
 import Zodiac from '../../../src/zodiac';
 
@@ -29,6 +29,43 @@ describe('Autoplay', () => {
       jest.advanceTimersByTime(autoplaySpeed);
 
       // Should continue autoplay on blur.
+      expect(zodiac.getPosition()).toBe(1);
+    });
+
+    test('should pause autoplay when an indicator control is focused', () => {
+      document.body.innerHTML = htmlFixtureIndicators;
+
+      const zodiac = new Zodiac('.zodiac', {
+        autoplaySpeed,
+      }).mount();
+
+      const indicator = document.querySelectorAll<HTMLElement>('.zodiac-indicator')[2];
+
+      indicator.focus();
+
+      jest.advanceTimersByTime(autoplaySpeed);
+
+      expect(zodiac.getPosition()).toBe(0);
+
+      indicator.blur();
+
+      jest.advanceTimersByTime(autoplaySpeed);
+
+      expect(zodiac.getPosition()).toBe(1);
+    });
+
+    test('should not pause autoplay when the slider element itself is focused', () => {
+      const zodiac = new Zodiac('.zodiac', {
+        autoplaySpeed,
+      }).mount();
+
+      const sliderElement = zodiac.getSliderElement();
+
+      sliderElement.setAttribute('tabindex', '-1');
+      sliderElement.focus();
+
+      jest.advanceTimersByTime(autoplaySpeed);
+
       expect(zodiac.getPosition()).toBe(1);
     });
   });

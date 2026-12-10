@@ -72,6 +72,19 @@ export class Autoplay extends ComponentBase {
   }
 
   /**
+   * Determines if the event target is a focusable element inside the slider.
+   *
+   * @param target - The target of a focus event.
+   *
+   * @returns Whether the target is a focusable descendant of the slider.
+   */
+  protected isFocusableDescendant(target: Element): boolean {
+    const sliderElement = this.zodiac.getSliderElement();
+
+    return target !== sliderElement && target.matches(Utilities.focusableSelectors.join(', '));
+  }
+
+  /**
    * Pauses the slider's auto-rotation when the slider is being dragged.
    */
   protected pauseOnDrag(): void {
@@ -86,14 +99,23 @@ export class Autoplay extends ComponentBase {
 
   /**
    * Pauses the slider's auto-rotation when any focusable element is focused.
+   *
+   * The listeners are delegated to the slider element so that focusable
+   * elements created after mounting (e.g. indicator controls) are included.
    */
   protected pauseOnFocus(): void {
-    const focusableSelectors = Utilities.focusableSelectors.join(', ');
-    const focusable = this.zodiac.getSliderElement().querySelectorAll<HTMLElement>(focusableSelectors);
+    const sliderElement = this.zodiac.getSliderElement();
 
-    focusable.forEach((element) => {
-      element.addEventListener('focusin', () => this.stop());
-      element.addEventListener('focusout', () => this.start());
+    sliderElement.addEventListener('focusin', (event) => {
+      if (this.isFocusableDescendant(event.target as Element)) {
+        this.stop();
+      }
+    });
+
+    sliderElement.addEventListener('focusout', (event) => {
+      if (this.isFocusableDescendant(event.target as Element)) {
+        this.start();
+      }
     });
   }
 
