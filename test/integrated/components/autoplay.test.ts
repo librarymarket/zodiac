@@ -1,4 +1,4 @@
-import { htmlFixture, htmlFixtureIndicators } from '../../fixtures/html';
+import { htmlFixture, htmlFixtureIndicators, htmlFixturePlayPauseControls } from '../../fixtures/html';
 
 import Zodiac from '../../../src/zodiac';
 
@@ -160,6 +160,74 @@ describe('Autoplay', () => {
       jest.advanceTimersByTime(autoplaySpeed);
 
       expect(zodiac.getPosition()).toBe(1);
+    });
+  });
+
+  describe('resuming while held back', () => {
+    const hover = (type: 'mouseenter' | 'mouseleave') => {
+      document.querySelector('.zodiac')!.dispatchEvent(new MouseEvent(type));
+    };
+
+    beforeEach(() => {
+      document.body.innerHTML = htmlFixturePlayPauseControls;
+    });
+
+    test('should not resume on play while the slider is hovered', () => {
+      const zodiac = new Zodiac('.zodiac', { autoplaySpeed, pauseOnHover: true }).mount();
+
+      hover('mouseenter');
+      document.querySelector<HTMLElement>('[data-zodiac-pause]')!.click();
+      document.querySelector<HTMLElement>('[data-zodiac-play]')!.click();
+
+      jest.advanceTimersByTime(autoplaySpeed);
+
+      expect(zodiac.getPosition()).toBe(0);
+
+      hover('mouseleave');
+      jest.advanceTimersByTime(autoplaySpeed);
+
+      expect(zodiac.getPosition()).toBe(1);
+    });
+
+    test('should not resume on play while a control has focus', () => {
+      const zodiac = new Zodiac('.zodiac', { autoplaySpeed, pauseOnLoad: true }).mount();
+      const playBtn = document.querySelector<HTMLElement>('[data-zodiac-play]')!;
+
+      playBtn.focus();
+      playBtn.click();
+
+      jest.advanceTimersByTime(autoplaySpeed);
+
+      expect(zodiac.getPosition()).toBe(0);
+
+      playBtn.blur();
+      jest.advanceTimersByTime(autoplaySpeed);
+
+      expect(zodiac.getPosition()).toBe(1);
+    });
+
+    test('should not resume after a drag while the slider is hovered', () => {
+      const zodiac = new Zodiac('.zodiac', { autoplaySpeed, pauseOnHover: true }).mount();
+      const eventBus = zodiac.getEventBus();
+
+      hover('mouseenter');
+      eventBus.emit(['drag.before']);
+      eventBus.emit(['drag.after']);
+
+      jest.advanceTimersByTime(autoplaySpeed);
+
+      expect(zodiac.getPosition()).toBe(0);
+    });
+
+    test('should not resume on an options update while the slider is hovered', () => {
+      const zodiac = new Zodiac('.zodiac', { autoplaySpeed, pauseOnHover: true }).mount();
+
+      hover('mouseenter');
+      zodiac.getEventBus().emit(['updateEffectiveOptions.after']);
+
+      jest.advanceTimersByTime(autoplaySpeed);
+
+      expect(zodiac.getPosition()).toBe(0);
     });
   });
 });
