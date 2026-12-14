@@ -319,8 +319,19 @@ var Zodiac = (function () {
      */
 
     /**
-     * An `AbortController` for resetting the mouse events in `this.pauseOnHover()`.
+     * Whether the slider is being dragged.
      */
+    dragging = false;
+
+    /**
+     * Whether a focusable element inside the slider has focus.
+     */
+    focused = false;
+
+    /**
+     * Whether the cursor is over the slider.
+     */
+    hovered = false;
 
     /**
      * Whether the autoplay has been stopped by the controls.
@@ -332,7 +343,6 @@ var Zodiac = (function () {
      */
     mount(zodiac) {
       super.mount(zodiac);
-      this.abortController = new AbortController();
       this.stoppedByControls = this.options.pauseOnLoad;
       this.start();
       this.pauseOnDrag();
@@ -340,14 +350,10 @@ var Zodiac = (function () {
       this.pauseOnHover();
       const eventBus = this.zodiac.getEventBus();
 
-      // Reconfigure autoplay and pause on hover configuration when the options
-      // are rebuilt.
+      // Reconfigure autoplay when the options are rebuilt.
       eventBus.on(['updateEffectiveOptions.after'], () => {
-        this.abortController.abort();
-        this.abortController = new AbortController();
         this.stop();
         this.start();
-        this.pauseOnHover();
       });
       eventBus.on(['play'], () => {
         this.stoppedByControls = false;
@@ -357,6 +363,19 @@ var Zodiac = (function () {
         this.stoppedByControls = true;
         this.stop();
       });
+    }
+
+    /**
+     * Determines if autoplay is enabled with a positive interval duration.
+     *
+     * @returns Whether autoplay is enabled.
+     */
+    isEnabled() {
+      const {
+        autoplay,
+        autoplaySpeed
+      } = this.options;
+      return autoplay && autoplaySpeed > 0;
     }
 
     /**
@@ -372,13 +391,28 @@ var Zodiac = (function () {
     }
 
     /**
+     * Determines if auto-rotation is currently held back.
+     *
+     * Auto-rotation is held back while the user has paused it with the controls,
+     * or while the slider is being dragged, has focus, or is hovered (if
+     * `pauseOnHover` is enabled).
+     *
+     * @returns Whether auto-rotation is held back.
+     */
+    isSuppressed() {
+      return this.stoppedByControls || this.dragging || this.focused || this.options.pauseOnHover && this.hovered;
+    }
+
+    /**
      * Pauses the slider's auto-rotation when the slider is being dragged.
      */
     pauseOnDrag() {
       this.zodiac.getEventBus().on(['drag.before'], () => {
+        this.dragging = true;
         this.stop();
       });
       this.zodiac.getEventBus().on(['drag.after'], () => {
+        this.dragging = false;
         this.start();
       });
     }
@@ -393,11 +427,13 @@ var Zodiac = (function () {
       const sliderElement = this.zodiac.getSliderElement();
       sliderElement.addEventListener('focusin', event => {
         if (this.isFocusableDescendant(event.target)) {
+          this.focused = true;
           this.stop();
         }
       });
       sliderElement.addEventListener('focusout', event => {
         if (this.isFocusableDescendant(event.target)) {
+          this.focused = false;
           this.start();
         }
       });
@@ -406,24 +442,22 @@ var Zodiac = (function () {
     /**
      * Pauses the slider's auto-rotation on hover (if applicable).
      *
-     * If `pauseOnHover` is true, the slider's auto-rotation will be stopped when
-     * the user's cursor enters the slider element, then resumed when it leaves.
+     * The hover state is always tracked so that it is accurate if `pauseOnHover`
+     * is changed by a media query. If `pauseOnHover` is true, auto-rotation is
+     * stopped when the cursor enters the slider element and resumed when it
+     * leaves.
      */
     pauseOnHover() {
-      if (!this.options.pauseOnHover) {
-        // This is a no-op method if pause on hover is not enabled.
-        return;
-      }
       const sliderElement = this.zodiac.getSliderElement();
       sliderElement.addEventListener('mouseenter', () => {
-        this.stop();
-      }, {
-        signal: this.abortController.signal
+        this.hovered = true;
+        if (this.options.pauseOnHover) {
+          this.stop();
+        }
       });
       sliderElement.addEventListener('mouseleave', () => {
+        this.hovered = false;
         this.start();
-      }, {
-        signal: this.abortController.signal
       });
     }
 
@@ -431,23 +465,19 @@ var Zodiac = (function () {
      * Auto-rotates the slider using the configured interval.
      */
     start() {
-      const {
-        autoplay,
-        autoplaySpeed
-      } = this.options;
-
-      // Check if autoplay is enabled with a positive interval duration.
-      if (autoplay && autoplaySpeed && autoplaySpeed > 0 && !this.stoppedByControls) {
-        // Prevent multiple autoplay intervals from occurring simultaneously.
-        this.stop();
-
-        // Create an interval to continuously switch to the next item on a delay.
-        this.interval = setInterval(() => {
-          this.zodiac.getEventBus().emit(['autoplay.before']);
-          this.zodiac.next();
-          this.zodiac.getEventBus().emit(['autoplay.after']);
-        }, autoplaySpeed);
+      if (!this.isEnabled() || this.isSuppressed()) {
+        return;
       }
+
+      // Prevent multiple autoplay intervals from occurring simultaneously.
+      this.stop();
+
+      // Create an interval to continuously switch to the next item on a delay.
+      this.interval = setInterval(() => {
+        this.zodiac.getEventBus().emit(['autoplay.before']);
+        this.zodiac.next();
+        this.zodiac.getEventBus().emit(['autoplay.after']);
+      }, this.options.autoplaySpeed);
     }
 
     /**
@@ -546,6 +576,22 @@ var Zodiac = (function () {
     }
 
     /**
+     * Moves focus to another control if the focused control was just hidden.
+     *
+     * Without this, hiding the focused play or pause control would drop focus
+     * to the document body and keyboard users would lose their place.
+     *
+     * @param activeElement - The element that had focus before the update.
+     * @param from - The control that may have just been hidden.
+     * @param to - The control to move focus to.
+     */
+    moveFocusFromHiddenControl(activeElement, from, to) {
+      if (activeElement === from && from.classList.contains('zodiac-hidden')) {
+        to.focus();
+      }
+    }
+
+    /**
      * Set up indicator controls.
      */
     setUpIndicatorControls() {
@@ -635,8 +681,13 @@ var Zodiac = (function () {
       [this.playBtn, this.pauseBtn].forEach(button => button?.toggleAttribute('disabled', !enabled));
       if (this.playBtn && this.pauseBtn) {
         const playing = enabled && !this.pausedByControls;
+
+        // Read focus before hiding anything, since a hidden element can lose it.
+        const activeElement = document.activeElement;
         this.playBtn.classList.toggle('zodiac-hidden', playing);
         this.pauseBtn.classList.toggle('zodiac-hidden', enabled && !playing);
+        this.moveFocusFromHiddenControl(activeElement, this.playBtn, this.pauseBtn);
+        this.moveFocusFromHiddenControl(activeElement, this.pauseBtn, this.playBtn);
       }
     }
   }
