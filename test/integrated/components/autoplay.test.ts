@@ -200,7 +200,10 @@ describe('Autoplay', () => {
 
       expect(zodiac.getPosition()).toBe(0);
 
-      playBtn.blur();
+      // Focus moves to the pause control when play is clicked.
+      expect(document.activeElement).toBe(document.querySelector('[data-zodiac-pause]'));
+
+      (document.activeElement as HTMLElement).blur();
       jest.advanceTimersByTime(autoplaySpeed);
 
       expect(zodiac.getPosition()).toBe(1);

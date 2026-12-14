@@ -99,6 +99,22 @@ export class Controls extends ComponentBase {
   }
 
   /**
+   * Moves focus to another control if the focused control was just hidden.
+   *
+   * Without this, hiding the focused play or pause control would drop focus
+   * to the document body and keyboard users would lose their place.
+   *
+   * @param activeElement - The element that had focus before the update.
+   * @param from - The control that may have just been hidden.
+   * @param to - The control to move focus to.
+   */
+  protected moveFocusFromHiddenControl(activeElement: Element | null, from: HTMLElement, to: HTMLElement): void {
+    if (activeElement === from && from.classList.contains('zodiac-hidden')) {
+      to.focus();
+    }
+  }
+
+  /**
    * Set up indicator controls.
    */
   protected setUpIndicatorControls(): void {
@@ -211,8 +227,14 @@ export class Controls extends ComponentBase {
     if (this.playBtn && this.pauseBtn) {
       const playing = enabled && !this.pausedByControls;
 
+      // Read focus before hiding anything, since a hidden element can lose it.
+      const activeElement = document.activeElement;
+
       this.playBtn.classList.toggle('zodiac-hidden', playing);
       this.pauseBtn.classList.toggle('zodiac-hidden', enabled && !playing);
+
+      this.moveFocusFromHiddenControl(activeElement, this.playBtn, this.pauseBtn);
+      this.moveFocusFromHiddenControl(activeElement, this.pauseBtn, this.playBtn);
     }
   }
 

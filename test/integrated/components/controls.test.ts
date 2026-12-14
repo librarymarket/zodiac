@@ -142,6 +142,52 @@ describe('Controls', () => {
       expect(pauseBtn.hasAttribute('disabled')).toBe(true);
     });
 
+    test('should move focus to the shown control when toggling', () => {
+      document.body.innerHTML = htmlFixturePlayPauseControls;
+
+      new Zodiac('.zodiac').mount();
+
+      const playBtn = document.querySelector<HTMLElement>('[data-zodiac-play]')!;
+      const pauseBtn = document.querySelector<HTMLElement>('[data-zodiac-pause]')!;
+
+      pauseBtn.focus();
+      pauseBtn.click();
+
+      expect(document.activeElement).toBe(playBtn);
+
+      playBtn.click();
+
+      expect(document.activeElement).toBe(pauseBtn);
+    });
+
+    test('should not move focus when the toggled control was not focused', () => {
+      document.body.innerHTML = htmlFixturePlayPauseControls;
+
+      new Zodiac('.zodiac').mount();
+
+      const nextBtn = document.querySelector<HTMLElement>('[data-zodiac-direction="right"]')!;
+
+      nextBtn.focus();
+      document.querySelector<HTMLElement>('[data-zodiac-pause]')!.click();
+
+      expect(document.activeElement).toBe(nextBtn);
+    });
+
+    test('should keep autoplay paused while focus moves between the controls', () => {
+      document.body.innerHTML = htmlFixturePlayPauseControls;
+
+      const zodiac = new Zodiac('.zodiac').mount();
+      const pauseBtn = document.querySelector<HTMLElement>('[data-zodiac-pause]')!;
+
+      pauseBtn.focus();
+      pauseBtn.click();
+      document.querySelector<HTMLElement>('[data-zodiac-play]')!.click();
+
+      jest.advanceTimersByTime(zodiac.getEffectiveOptions().autoplaySpeed);
+
+      expect(zodiac.getPosition()).toBe(0);
+    });
+
     test('should wire up a lone pause control without hiding it', () => {
       document.body.innerHTML = htmlFixturePlayPauseControls.replace('<button data-zodiac-play>Play</button>', '');
 
