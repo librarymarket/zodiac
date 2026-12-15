@@ -40,7 +40,7 @@
         </div>
       </div>
 
-      <!-- <div id="zodiac--2" class="zodiac mt-3">
+      <div id="zodiac--2" class="zodiac mt-3">
         <div class="d-flex w-100">
           <button class="btn btn-outline-dark rounded-pill my-auto me-3" data-zodiac-direction="left">
             <i class="bi bi-chevron-left"></i>
@@ -54,7 +54,7 @@
             <span class="visually-hidden">Next</span>
           </button>
         </div>
-      </div> -->
+      </div>
     </div>
   </div>
 
@@ -104,10 +104,10 @@
 
     window.addEventListener('load', () => {
       const zodiac1 = new Zodiac('#zodiac', settings).mount();
-      // const zodiac2 = new Zodiac('#zodiac--2', settings).mount();
+      const zodiac2 = new Zodiac('#zodiac--2', settings).mount();
 
       console.log(zodiac1);
-      // console.log(zodiac2);
+      console.log(zodiac2);
     });
   </script>
 </body>
