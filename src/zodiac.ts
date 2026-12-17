@@ -347,7 +347,7 @@ export default class Zodiac {
       ItemState,
       UpdateEffectiveOptions(Track),
       UpdateEffectiveOptions(Autoplay),
-      Controls,
+      UpdateEffectiveOptions(Controls),
       UpdateEffectiveOptions(Drag),
       LiveRegion,
     ].map((Component) => new Component());
