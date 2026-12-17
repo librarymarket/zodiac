@@ -23,7 +23,7 @@ describe('Options', () => {
       const options = new Options(new EventBus(), input).getEffectiveOptions();
 
       expect(options.autoplay).toBe(true);
-      expect(options.enableIndicators).toBe(true);
+      expect(options.enableIndicators).toBe(false);
       expect(options.pauseOnLoad).toBe(false);
       expect(options.itemsPerView).toBe(5);
       expect(options.classes).toEqual({

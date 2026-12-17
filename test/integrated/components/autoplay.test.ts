@@ -37,6 +37,7 @@ describe('Autoplay', () => {
 
       const zodiac = new Zodiac('.zodiac', {
         autoplaySpeed,
+        enableIndicators: true,
       }).mount();
 
       const indicator = document.querySelectorAll<HTMLElement>('.zodiac-indicator')[2];

@@ -172,7 +172,7 @@ export class Options {
       items: 'zodiac-item',
       track: 'zodiac-track',
     },
-    enableIndicators: true,
+    enableIndicators: false,
     enableLiveRegion: true,
     gap: 8,
     infiniteScrolling: true,

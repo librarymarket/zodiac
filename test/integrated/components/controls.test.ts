@@ -46,7 +46,7 @@ describe('Controls', () => {
     test('should create and update indicator controls', () => {
       document.body.innerHTML = htmlFixtureIndicators;
 
-      const zodiac = new Zodiac('.zodiac').mount();
+      const zodiac = new Zodiac('.zodiac', { enableIndicators: true }).mount();
       const indicators = document.querySelectorAll<HTMLElement>('.zodiac-indicator');
 
       expect(indicators).toHaveLength(zodiac.getItems().length);
@@ -69,7 +69,7 @@ describe('Controls', () => {
     test('should ignore indicator clicks while the slider is transitioning', () => {
       document.body.innerHTML = htmlFixtureIndicators;
 
-      const zodiac = new Zodiac('.zodiac').mount();
+      const zodiac = new Zodiac('.zodiac', { enableIndicators: true }).mount();
       const indicators = document.querySelectorAll<HTMLElement>('.zodiac-indicator');
 
       zodiac.getEventBus().emit(['transitionDuration.before']);
@@ -90,7 +90,7 @@ describe('Controls', () => {
       decoy.dataset.zodiacPosition = '0';
       document.querySelector('.zodiac-item')!.prepend(decoy);
 
-      new Zodiac('.zodiac').mount();
+      new Zodiac('.zodiac', { enableIndicators: true }).mount();
 
       const indicators = document.querySelectorAll<HTMLElement>('.zodiac-indicator');
 
