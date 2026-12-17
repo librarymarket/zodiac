@@ -24,6 +24,7 @@ describe('Options', () => {
 
       expect(options.autoplay).toBe(true);
       expect(options.enableIndicators).toBe(false);
+      expect(options.indicatorText).toBe('Go to @position');
       expect(options.pauseOnLoad).toBe(false);
       expect(options.itemsPerView).toBe(5);
       expect(options.classes).toEqual({
@@ -108,6 +109,7 @@ describe('Options', () => {
       {optionName: 'classes', value: {track: 'test'}},
       {optionName: 'enableIndicators', value: true},
       {optionName: 'enableLiveRegion', value: true},
+      {optionName: 'indicatorText', value: 'test'},
       {optionName: 'liveRegionText', value: 'test'},
       {optionName: 'pauseOnLoad', value: true},
     ])('should throw error if $optionName is set in the media query options', ({ optionName, value }) => {

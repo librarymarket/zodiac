@@ -69,6 +69,17 @@ export interface OptionsInterface {
   infiniteScrolling?: boolean;
 
   /**
+   * A template that is used for each indicator control's `aria-label`.
+   *
+   * The following patterns will be replaced programmatically:
+   * - `@position` - The position of the slider item the indicator moves to.
+   * - `@total` - The total number of slider items.
+   *
+   * This option cannot be set in the media query options.
+   */
+  indicatorText?: string;
+
+  /**
    * The total number of items to display per view.
    */
   itemsPerView?: number;
@@ -175,6 +186,7 @@ export class Options {
     enableIndicators: false,
     enableLiveRegion: true,
     gap: 8,
+    indicatorText: 'Go to @position',
     infiniteScrolling: true,
     itemsPerView: 5,
     liveRegionText: 'Slide @position of @total @title',
@@ -296,6 +308,7 @@ export class Options {
       'classes',
       'enableIndicators',
       'enableLiveRegion',
+      'indicatorText',
       'infiniteScrolling',
       'liveRegionText',
       'pauseOnLoad',

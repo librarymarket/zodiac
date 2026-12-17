@@ -66,11 +66,18 @@ export class Controls extends ComponentBase {
       return;
     }
 
-    this.zodiac.getItems().forEach((_item, index) => {
+    const items = this.zodiac.getItems();
+    const total = items.length;
+
+    items.forEach((_item, index) => {
       const indicator = document.createElement('button');
+      const label = this.options.indicatorText
+        .replace('@position', (index + 1).toString())
+        .replace('@total', total.toString())
+        .trim();
 
       indicator.classList.add('zodiac-indicator');
-      indicator.setAttribute('aria-label', `Go to ${index + 1}`);
+      indicator.setAttribute('aria-label', label);
       indicator.setAttribute('aria-current', 'false');
       indicator.setAttribute('type', 'button');
       indicator.dataset.zodiacPosition = index.toString();

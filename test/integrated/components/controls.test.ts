@@ -100,6 +100,32 @@ describe('Controls', () => {
       expect(decoy.hasAttribute('aria-current')).toBe(false);
     });
 
+    test('should label indicators with the default text', () => {
+      document.body.innerHTML = htmlFixtureIndicators;
+
+      new Zodiac('.zodiac', { enableIndicators: true }).mount();
+
+      const indicators = document.querySelectorAll<HTMLElement>('.zodiac-indicator');
+
+      expect(indicators[0].getAttribute('aria-label')).toBe('Go to 1');
+      expect(indicators[1].getAttribute('aria-label')).toBe('Go to 2');
+    });
+
+    test('should label indicators with the indicatorText template', () => {
+      document.body.innerHTML = htmlFixtureIndicators;
+
+      new Zodiac('.zodiac', {
+        enableIndicators: true,
+        indicatorText: 'Show slide @position of @total',
+      }).mount();
+
+      const indicators = document.querySelectorAll<HTMLElement>('.zodiac-indicator');
+      const total = indicators.length;
+
+      expect(indicators[0].getAttribute('aria-label')).toBe(`Show slide 1 of ${total}`);
+      expect(indicators[total - 1].getAttribute('aria-label')).toBe(`Show slide ${total} of ${total}`);
+    });
+
     test('should not create indicators when they are disabled', () => {
       document.body.innerHTML = htmlFixtureIndicators;
 
