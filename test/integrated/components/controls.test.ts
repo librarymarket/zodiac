@@ -126,6 +126,34 @@ describe('Controls', () => {
       expect(indicators[total - 1].getAttribute('aria-label')).toBe(`Show slide ${total} of ${total}`);
     });
 
+    test('should not create indicators when there is no indicator container', () => {
+      document.body.innerHTML = htmlFixture;
+
+      expect(() => new Zodiac('.zodiac', { enableIndicators: true }).mount()).not.toThrow();
+      expect(document.querySelectorAll('.zodiac-indicator')).toHaveLength(0);
+    });
+
+    test('should use existing indicators instead of creating new ones', () => {
+      document.body.innerHTML = htmlFixtureIndicators;
+
+      const indicatorList = document.querySelector('.zodiac-indicators')!;
+      indicatorList.innerHTML = [0, 1].map((position) => (
+        `<button class="zodiac-indicator" data-zodiac-position="${position}">Slide ${position + 1}</button>`
+      )).join('');
+
+      const zodiac = new Zodiac('.zodiac', { enableIndicators: true }).mount();
+      const indicators = document.querySelectorAll<HTMLElement>('.zodiac-indicator');
+
+      expect(indicators).toHaveLength(2);
+      expect(indicators[0].hasAttribute('aria-label')).toBe(false);
+      expect(indicators[0].getAttribute('aria-current')).toBe('true');
+
+      indicators[1].click();
+
+      expect(zodiac.getPosition()).toBe(1);
+      expect(indicators[1].classList).toContain('active');
+    });
+
     test('should not create indicators when they are disabled', () => {
       document.body.innerHTML = htmlFixtureIndicators;
 
