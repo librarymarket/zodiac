@@ -108,9 +108,10 @@ var Zodiac = (function () {
         items: 'zodiac-item',
         track: 'zodiac-track'
       },
-      enableIndicators: true,
+      enableIndicators: false,
       enableLiveRegion: true,
       gap: 8,
+      indicatorText: 'Go to @position',
       infiniteScrolling: true,
       itemsPerView: 5,
       liveRegionText: 'Slide @position of @total @title',
@@ -217,7 +218,7 @@ var Zodiac = (function () {
      * `mediaQueryOptions`.
      */
     validateMediaQueryOptions(options) {
-      const invalidOptions = ['classes', 'enableIndicators', 'enableLiveRegion', 'infiniteScrolling', 'liveRegionText', 'pauseOnLoad'];
+      const invalidOptions = ['classes', 'enableIndicators', 'enableLiveRegion', 'indicatorText', 'infiniteScrolling', 'liveRegionText', 'pauseOnLoad'];
       invalidOptions.forEach(invalidOption => {
         if (Object.hasOwnProperty.call(options, invalidOption)) {
           throw new TypeError(`The ${invalidOption} property can only be set once.`);
@@ -546,10 +547,13 @@ var Zodiac = (function () {
       if (!indicatorList || indicatorList.querySelector('.zodiac-indicator')) {
         return;
       }
-      this.zodiac.getItems().forEach((_item, index) => {
+      const items = this.zodiac.getItems();
+      const total = items.length;
+      items.forEach((_item, index) => {
         const indicator = document.createElement('button');
+        const label = this.options.indicatorText.replace('@position', (index + 1).toString()).replace('@total', total.toString()).trim();
         indicator.classList.add('zodiac-indicator');
-        indicator.setAttribute('aria-label', `Go to ${index + 1}`);
+        indicator.setAttribute('aria-label', label);
         indicator.setAttribute('aria-current', 'false');
         indicator.setAttribute('type', 'button');
         indicator.dataset.zodiacPosition = index.toString();
