@@ -108,7 +108,8 @@ describe('Track', () => {
 
       matchMedia.useMediaQuery('(min-width: 400px)');
 
-      expect(zodiac.getItemWidth()).toBe(50);
+      // The 992px options no longer apply, so `itemsPerView` falls back to 3.
+      expect(zodiac.getItemWidth()).toBe(100);
     });
   });
 });

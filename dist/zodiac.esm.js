@@ -105,12 +105,15 @@ class Options {
       items: 'zodiac-item',
       track: 'zodiac-track'
     },
+    enableIndicators: false,
     enableLiveRegion: true,
     gap: 8,
+    indicatorText: 'Go to @position',
     infiniteScrolling: true,
     itemsPerView: 5,
     liveRegionText: 'Slide @position of @total @title',
     pauseOnHover: true,
+    pauseOnLoad: false,
     transitionSpeed: 500
   };
 
@@ -140,8 +143,8 @@ class Options {
    * A default set of options is used if no user options are provided.
    *
    * @throws {@link TypeError}
-   * Throws an error if the `classes`, `enableLiveRegion` or `liveRegionText`
-   * options are found in the `mediaQueryOptions`.
+   * Throws an error if an option that can only be set once is found in the
+   * `mediaQueryOptions`.
    *
    * @param eventBus - The event bus.
    * @param options - The user supplied options.
@@ -208,11 +211,11 @@ class Options {
    * Checks the media query options for invalid properties.
    *
    * @throws {@link TypeError}
-   * Throws an error if the `classes`, `enableLiveRegion` or `liveRegionText`
-   * options are found in the `mediaQueryOptions`.
+   * Throws an error if an option that can only be set once is found in the
+   * `mediaQueryOptions`.
    */
   validateMediaQueryOptions(options) {
-    const invalidOptions = ['classes', 'enableLiveRegion', 'infiniteScrolling', 'liveRegionText'];
+    const invalidOptions = ['classes', 'enableIndicators', 'enableLiveRegion', 'indicatorText', 'infiniteScrolling', 'liveRegionText', 'pauseOnLoad'];
     invalidOptions.forEach(invalidOption => {
       if (Object.hasOwnProperty.call(options, invalidOption)) {
         throw new TypeError(`The ${invalidOption} property can only be set once.`);
@@ -314,29 +317,88 @@ class Autoplay extends ComponentBase {
    */
 
   /**
-   * An `AbortController` for resetting the mouse events in `this.pauseOnHover()`.
+   * Whether the slider is being dragged.
    */
+  dragging = false;
+
+  /**
+   * Whether a focusable element inside the slider has focus.
+   */
+  focused = false;
+
+  /**
+   * Whether the cursor is over the slider.
+   */
+  hovered = false;
+
+  /**
+   * Whether the autoplay has been stopped by the controls.
+   */
+  stoppedByControls = false;
 
   /**
    * {@inheritDoc ComponentBase.mount}
    */
   mount(zodiac) {
     super.mount(zodiac);
-    this.abortController = new AbortController();
+    this.stoppedByControls = this.options.pauseOnLoad;
     this.start();
     this.pauseOnDrag();
     this.pauseOnFocus();
     this.pauseOnHover();
+    const eventBus = this.zodiac.getEventBus();
 
-    // Reconfigure autoplay and pause on hover configuration when the options
-    // are rebuilt.
-    this.zodiac.getEventBus().on(['updateEffectiveOptions.after'], () => {
-      this.abortController.abort();
-      this.abortController = new AbortController();
+    // Reconfigure autoplay when the options are rebuilt.
+    eventBus.on(['updateEffectiveOptions.after'], () => {
       this.stop();
       this.start();
-      this.pauseOnHover();
     });
+    eventBus.on(['play'], () => {
+      this.stoppedByControls = false;
+      this.start();
+    });
+    eventBus.on(['pause'], () => {
+      this.stoppedByControls = true;
+      this.stop();
+    });
+  }
+
+  /**
+   * Determines if autoplay is enabled with a positive interval duration.
+   *
+   * @returns Whether autoplay is enabled.
+   */
+  isEnabled() {
+    const {
+      autoplay,
+      autoplaySpeed
+    } = this.options;
+    return autoplay && autoplaySpeed > 0;
+  }
+
+  /**
+   * Determines if the event target is a focusable element inside the slider.
+   *
+   * @param target - The target of a focus event.
+   *
+   * @returns Whether the target is a focusable descendant of the slider.
+   */
+  isFocusableDescendant(target) {
+    const sliderElement = this.zodiac.getSliderElement();
+    return target !== sliderElement && target.matches(Utilities.focusableSelectors.join(', '));
+  }
+
+  /**
+   * Determines if auto-rotation is currently held back.
+   *
+   * Auto-rotation is held back while the user has paused it with the controls,
+   * or while the slider is being dragged, has focus, or is hovered (if
+   * `pauseOnHover` is enabled).
+   *
+   * @returns Whether auto-rotation is held back.
+   */
+  isSuppressed() {
+    return this.stoppedByControls || this.dragging || this.focused || this.options.pauseOnHover && this.hovered;
   }
 
   /**
@@ -344,46 +406,56 @@ class Autoplay extends ComponentBase {
    */
   pauseOnDrag() {
     this.zodiac.getEventBus().on(['drag.before'], () => {
+      this.dragging = true;
       this.stop();
     });
     this.zodiac.getEventBus().on(['drag.after'], () => {
+      this.dragging = false;
       this.start();
     });
   }
 
   /**
    * Pauses the slider's auto-rotation when any focusable element is focused.
+   *
+   * The listeners are delegated to the slider element so that focusable
+   * elements created after mounting (e.g. indicator controls) are included.
    */
   pauseOnFocus() {
-    const focusableSelectors = Utilities.focusableSelectors.join(', ');
-    const focusable = this.zodiac.getSliderElement().querySelectorAll(focusableSelectors);
-    focusable.forEach(element => {
-      element.addEventListener('focusin', () => this.stop());
-      element.addEventListener('focusout', () => this.start());
+    const sliderElement = this.zodiac.getSliderElement();
+    sliderElement.addEventListener('focusin', event => {
+      if (this.isFocusableDescendant(event.target)) {
+        this.focused = true;
+        this.stop();
+      }
+    });
+    sliderElement.addEventListener('focusout', event => {
+      if (this.isFocusableDescendant(event.target)) {
+        this.focused = false;
+        this.start();
+      }
     });
   }
 
   /**
    * Pauses the slider's auto-rotation on hover (if applicable).
    *
-   * If `pauseOnHover` is true, the slider's auto-rotation will be stopped when
-   * the user's cursor enters the slider element, then resumed when it leaves.
+   * The hover state is always tracked so that it is accurate if `pauseOnHover`
+   * is changed by a media query. If `pauseOnHover` is true, auto-rotation is
+   * stopped when the cursor enters the slider element and resumed when it
+   * leaves.
    */
   pauseOnHover() {
-    if (!this.options.pauseOnHover) {
-      // This is a no-op method if pause on hover is not enabled.
-      return;
-    }
     const sliderElement = this.zodiac.getSliderElement();
     sliderElement.addEventListener('mouseenter', () => {
-      this.stop();
-    }, {
-      signal: this.abortController.signal
+      this.hovered = true;
+      if (this.options.pauseOnHover) {
+        this.stop();
+      }
     });
     sliderElement.addEventListener('mouseleave', () => {
+      this.hovered = false;
       this.start();
-    }, {
-      signal: this.abortController.signal
     });
   }
 
@@ -391,23 +463,19 @@ class Autoplay extends ComponentBase {
    * Auto-rotates the slider using the configured interval.
    */
   start() {
-    const {
-      autoplay,
-      autoplaySpeed
-    } = this.options;
-
-    // Check if autoplay is enabled with a positive interval duration.
-    if (autoplay && autoplaySpeed && autoplaySpeed > 0) {
-      // Prevent multiple autoplay intervals from occurring simultaneously.
-      this.stop();
-
-      // Create an interval to continuously switch to the next item on a delay.
-      this.interval = setInterval(() => {
-        this.zodiac.getEventBus().emit(['autoplay.before']);
-        this.zodiac.next();
-        this.zodiac.getEventBus().emit(['autoplay.after']);
-      }, autoplaySpeed);
+    if (!this.isEnabled() || this.isSuppressed()) {
+      return;
     }
+
+    // Prevent multiple autoplay intervals from occurring simultaneously.
+    this.stop();
+
+    // Create an interval to continuously switch to the next item on a delay.
+    this.interval = setInterval(() => {
+      this.zodiac.getEventBus().emit(['autoplay.before']);
+      this.zodiac.next();
+      this.zodiac.getEventBus().emit(['autoplay.after']);
+    }, this.options.autoplaySpeed);
   }
 
   /**
@@ -423,28 +491,143 @@ class Autoplay extends ComponentBase {
  */
 class Controls extends ComponentBase {
   /**
+   * A flag that determines whether movement by controls is allowed.
+   */
+  allowControlMovement = true;
+
+  /**
+   * The pause control, if present.
+   */
+  pauseBtn = null;
+
+  /**
+   * Whether autoplay has been paused by the controls.
+   */
+  pausedByControls = false;
+
+  /**
+   * The play control, if present.
+   */
+  playBtn = null;
+
+  /**
    * {@inheritDoc ComponentBase.mount}
    */
   mount(zodiac) {
     super.mount(zodiac);
-    this.setUpControls();
+    this.determineIfControlMovementAllowed();
+    if (this.options.enableIndicators) {
+      this.createIndicatorControls();
+      this.setUpIndicatorControls();
+    }
+    this.setUpNextPreviousControls();
+    this.setUpPlayPauseControls();
   }
 
   /**
-   * Attaches navigation buttons to the next & previous slider controls.
+   * Emit the given event when the button is clicked.
+   *
+   * @param button - The button to bind, if present.
+   * @param event - The event to emit on click.
    */
-  setUpControls() {
-    // Create a flag that will disable control movement, if the slider is
-    // transitioning.
-    let allowMove = true;
+  bindPlayPauseButton(button, event) {
+    button?.addEventListener('click', () => {
+      this.zodiac.getEventBus().emit([event]);
+    });
+  }
+
+  /**
+   * Create an indicator control for each slider item.
+   */
+  createIndicatorControls() {
+    const indicatorList = this.zodiac.getSliderElement().querySelector('.zodiac-indicators');
+    if (!indicatorList || indicatorList.querySelector('.zodiac-indicator')) {
+      return;
+    }
+    const items = this.zodiac.getItems();
+    const total = items.length;
+    items.forEach((_item, index) => {
+      const indicator = document.createElement('button');
+      const label = this.options.indicatorText.replace('@position', (index + 1).toString()).replace('@total', total.toString()).trim();
+      indicator.classList.add('zodiac-indicator');
+      indicator.setAttribute('aria-label', label);
+      indicator.setAttribute('aria-current', 'false');
+      indicator.setAttribute('type', 'button');
+      indicator.dataset.zodiacPosition = index.toString();
+      indicatorList.appendChild(indicator);
+    });
+  }
+
+  /**
+   * Determines if movement by controls is allowed.
+   *
+   * Movement by controls is disabled when the slider is actively transitioning.
+   */
+  determineIfControlMovementAllowed() {
     const eventBus = this.zodiac.getEventBus();
-    eventBus.on(['transitionDuration.before'], () => allowMove = false);
-    eventBus.on(['transitionDuration.after'], () => allowMove = true);
+    eventBus.on(['transitionDuration.before'], () => this.allowControlMovement = false);
+    eventBus.on(['transitionDuration.after'], () => this.allowControlMovement = true);
+  }
+
+  /**
+   * Determines if autoplay is enabled for the slider.
+   */
+  isAutoplayEnabled() {
+    return this.options.autoplay && this.options.autoplaySpeed > 0;
+  }
+
+  /**
+   * Moves focus to another control if the focused control was just hidden.
+   *
+   * Without this, hiding the focused play or pause control would drop focus
+   * to the document body and keyboard users would lose their place.
+   *
+   * @param activeElement - The element that had focus before the update.
+   * @param from - The control that may have just been hidden.
+   * @param to - The control to move focus to.
+   */
+  moveFocusFromHiddenControl(activeElement, from, to) {
+    if (activeElement === from && from.classList.contains('zodiac-hidden')) {
+      to.focus();
+    }
+  }
+
+  /**
+   * Set up indicator controls.
+   */
+  setUpIndicatorControls() {
+    const sliderElement = this.zodiac.getSliderElement();
+    const indicators = sliderElement.querySelectorAll('.zodiac-indicator');
+    indicators.forEach(indicator => {
+      indicator.addEventListener('click', event => {
+        event.preventDefault();
+        const position = indicator.dataset.zodiacPosition;
+        if (position !== undefined && this.allowControlMovement) {
+          this.zodiac.move(Number(position));
+        }
+      });
+    });
+    const updateIndicators = () => {
+      const currentPosition = this.zodiac.getPosition();
+      indicators.forEach(indicator => {
+        const isActive = indicator.dataset.zodiacPosition === currentPosition.toString();
+        indicator.classList.toggle('active', isActive);
+        indicator.setAttribute('aria-current', isActive ? 'true' : 'false');
+      });
+    };
+    updateIndicators();
+    this.zodiac.getEventBus().on(['move.after', 'drag.after'], updateIndicators);
+  }
+
+  /**
+   * Set up the next and previous controls.
+   */
+  setUpNextPreviousControls() {
     const sliderElement = this.zodiac.getSliderElement();
     const nextBtn = sliderElement.querySelector('[data-zodiac-direction="right"]');
     if (nextBtn) {
       nextBtn.addEventListener('click', () => {
-        if (allowMove) {
+        if (this.allowControlMovement) {
           this.zodiac.next();
         }
       });
@@ -452,10 +635,60 @@ class Controls extends ComponentBase {
     const prevBtn = sliderElement.querySelector('[data-zodiac-direction="left"]');
     if (prevBtn) {
       prevBtn.addEventListener('click', () => {
-        if (allowMove) {
+        if (this.allowControlMovement) {
           this.zodiac.previous();
         }
       });
+    }
+  }
+
+  /**
+   * Set up the play and pause controls.
+   */
+  setUpPlayPauseControls() {
+    const sliderElement = this.zodiac.getSliderElement();
+    this.playBtn = sliderElement.querySelector('[data-zodiac-play]');
+    this.pauseBtn = sliderElement.querySelector('[data-zodiac-pause]');
+    if (!this.playBtn && !this.pauseBtn) {
+      return;
+    }
+    this.pausedByControls = this.options.pauseOnLoad;
+    this.bindPlayPauseButton(this.playBtn, 'play');
+    this.bindPlayPauseButton(this.pauseBtn, 'pause');
+    const eventBus = this.zodiac.getEventBus();
+    eventBus.on(['play'], () => {
+      this.pausedByControls = false;
+      this.updatePlayPauseControls();
+    });
+    eventBus.on(['pause'], () => {
+      this.pausedByControls = true;
+      this.updatePlayPauseControls();
+    });
+
+    // Autoplay may be turned on or off by a media query.
+    eventBus.on(['updateEffectiveOptions.after'], () => this.updatePlayPauseControls());
+    this.updatePlayPauseControls();
+  }
+
+  /**
+   * Sync the play and pause controls with the current autoplay state.
+   *
+   * The controls are disabled when autoplay is not enabled. When both controls
+   * exist and autoplay is enabled, only the one that applies is shown; a lone
+   * control is never hidden, or the user would have no way to use it again.
+   */
+  updatePlayPauseControls() {
+    const enabled = this.isAutoplayEnabled();
+    [this.playBtn, this.pauseBtn].forEach(button => button?.toggleAttribute('disabled', !enabled));
+    if (this.playBtn && this.pauseBtn) {
+      const playing = enabled && !this.pausedByControls;
+
+      // Read focus before hiding anything, since a hidden element can lose it.
+      const activeElement = document.activeElement;
+      this.playBtn.classList.toggle('zodiac-hidden', playing);
+      this.pauseBtn.classList.toggle('zodiac-hidden', enabled && !playing);
+      this.moveFocusFromHiddenControl(activeElement, this.playBtn, this.pauseBtn);
+      this.moveFocusFromHiddenControl(activeElement, this.pauseBtn, this.playBtn);
     }
   }
 }
@@ -1438,7 +1671,7 @@ class Zodiac {
    * @returns A list of instantiated components.
    */
   registerComponents() {
-    return [ItemState, UpdateEffectiveOptions(Track), UpdateEffectiveOptions(Autoplay), Controls, UpdateEffectiveOptions(Drag), LiveRegion].map(Component => new Component());
+    return [ItemState, UpdateEffectiveOptions(Track), UpdateEffectiveOptions(Autoplay), UpdateEffectiveOptions(Controls), UpdateEffectiveOptions(Drag), LiveRegion].map(Component => new Component());
   }
 }
 
