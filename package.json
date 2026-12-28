@@ -3,6 +3,10 @@
   "version": "1.1.0",
   "description": "A carousel written in TypeScript.",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/librarymarket/zodiac.git"
+  },
   "main": "./dist/zodiac.esm.js",
   "module": "./dist/zodiac.esm.js",
   "style": "./dist/css/zodiac.css",
